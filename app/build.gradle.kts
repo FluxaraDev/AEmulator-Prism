@@ -157,13 +157,14 @@ val prismNative29 = tasks.register<Exec>("prismNative29") {
 
 // PRISM: stable debug signing key across CI runs, so each build installs over the last
 // (fresh runner debug keys made build 2 refuse to upgrade build 1, wiping imported images).
-val prismKsFile = rootProject.layout.projectDirectory.file("tools/prism-debug.keystore").asFile
+val prismKsFile = rootProject.layout.projectDirectory.file("tools/prism-debug.p12").asFile
 if (!prismKsFile.exists()) {
     val b64 = rootProject.layout.projectDirectory.file("tools/prism-debug.keystore.b64").asFile
     prismKsFile.writeBytes(java.util.Base64.getMimeDecoder().decode(b64.readText()))
 }
 android.signingConfigs.getByName("debug") {
     storeFile = prismKsFile
+    storeType = "PKCS12"
     storePassword = "android"
     keyAlias = "androiddebugkey"
     keyPassword = "android"
