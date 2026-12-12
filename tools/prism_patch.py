@@ -142,3 +142,12 @@ if "g_crash_noexit" not in s:
     s = s.replace(old, new)
     p.write_text(s)
     print("prism patch part 4 (ART null-check delivery) applied")
+
+if "sig == 11 && (u64)gh" not in s:
+    old = "        if ((u64)gh > 1) { gh(sig, info, uc); if (g_is32) *(u64 *)((char *)uc + 40) &= ~SYSBIT; return; }"
+    assert s.count(old) == 1, "deliver anchor"
+    # PRISM FIX (2026-12-12): only SIGSEGV goes to the guest handler (ART implicit null checks).
+    # SIGABRT delivered to bionic's handler loops instead of dying: seven HALs spun at ~85% CPU.
+    s = s.replace(old, "        if (sig == 11 && (u64)gh > 1) { gh(sig, info, uc); if (g_is32) *(u64 *)((char *)uc + 40) &= ~SYSBIT; return; }")
+    p.write_text(s)
+    print("prism patch part 5 (SIGABRT exits) applied")
