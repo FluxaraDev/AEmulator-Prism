@@ -187,20 +187,34 @@ if tf_path.is_file():
     // Park fragments that redeclare android.hardware.graphics.composer; manifest.xml keeps @2.1.
     private fun prismFixVintf() {
         if (img.api < 29 || !kernel.treble) return
+        // Build 8 parked the composer fragment and the conflict moved to power@1.3: manifest
+        // load aborts at the first conflicting fragment, and hollywood has several (power,
+        // sensors, mapper, allocator...). Park every fragment redeclaring a HAL the monolithic
+        // device manifest already declares; the manifest entry keeps lookups resolving.
+        val monolithicNames = HashSet<String>()
+        for (rel in listOf("vendor/etc/vintf/manifest.xml", "system/vendor/etc/vintf/manifest.xml")) {
+            val mf = File(root, rel)
+            if (mf.isFile) runCatching {
+                manifestHalBlock.findAll(mf.readText()).forEach { b ->
+                    manifestHalName.find(b.value)?.groupValues?.get(1)?.let { monolithicNames += it }
+                }
+            }
+        }
+        if (monolithicNames.isEmpty()) return
         for (dir in listOf("vendor/etc/vintf/manifest", "system/vendor/etc/vintf/manifest")) {
             val d = File(root, dir)
             d.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".xml") }.forEach { f ->
                 runCatching {
                     val text = f.readText()
-                    val declaresComposer = manifestHalBlock.findAll(text).any { b ->
-                        manifestHalName.find(b.value)?.groupValues?.get(1) == "android.hardware.graphics.composer"
+                    val redeclares = manifestHalBlock.findAll(text).any { b ->
+                        manifestHalName.find(b.value)?.groupValues?.get(1) in monolithicNames
                     }
-                    if (declaresComposer) {
+                    if (redeclares) {
                         val parked = File(root, "system/.aemu-parked/" + (dir + "/" + f.name).replace('/', '#'))
                         parked.parentFile?.mkdirs()
                         if (!parked.isFile) f.copyTo(parked)
                         f.delete()
-                        log("vintf: parked conflicting composer fragment ${f.name} (Prism)")
+                        log("vintf: parked conflicting fragment ${f.name} (Prism)")
                     }
                 }.onFailure { log("vintf: composer fragment check failed for ${f.name}: ${it.message}") }
             }
