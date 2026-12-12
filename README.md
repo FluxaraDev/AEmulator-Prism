@@ -16,7 +16,7 @@ AEmulator Plus boots a real Android 1.0–17 system image straight from a firmwa
 
 ## Features
 
-- Import almost any firmware format: Android-x86 `.iso`, CWM/TWRP ZIP, Samsung Odin `.tar.md5`, Google factory `.tgz`, `system.img`, OTA `system.new.dat.br`, Motorola `.sbf`, sparse images, EDL images, Spreadtrum `.pac`, HTC `.nbh`, HTC `RUU.exe`, and many other formats
+- Import almost any firmware format: Android-x86 `.iso`, QEMU `.qcow2` disk images, CWM/TWRP ZIP, Samsung Odin `.tar.md5`, Google factory `.tgz`, `system.img`, OTA `system.new.dat.br`, Motorola `.sbf`, sparse images, EDL images, Spreadtrum `.pac`, HTC `.nbh`, HTC `RUU.exe`, and many other formats
 - Vendor skins work as shipped if compatible: HTC Sense, Samsung TouchWiz, MIUI, AOSP
 - Hardware graphics through the GL bridge, sound, touch and multitouch, network with a modern TLS proxy
 - **Emulated GPS**: the guest gets a real GPS receiver (a HAL its own location service loads: satellites, NMEA, no mock flag) that you control while it runs — type coordinates, paste a map link, pick a point on a built-in map (offline outlines, optional street tiles) or let the position walk, ride or drive along a heading. See [docs/emulated-gps.md](docs/emulated-gps.md).
@@ -56,6 +56,10 @@ AEmulator Plus grew out of the HTC Desire HD and HTC One M7 emulators by [the or
 
 This is a modified fork of [uxazu/AEmulator](https://github.com/uxazu/AEmulator), which additionally uses many features from [drel4/AEmulator-Sunset](https://github.com/drel4/AEmulator-Sunset).
 ### Contributors 
+#### Significant contributors - co-developers - huge thanks!
+- @random-coder-26
+- @opuadm
+#### Other contributors 
 - @RYuhMine - ZTE MMI images support, Wear SDK build fixes, ro.hardware value changer
 - @afonsocarolas - configurable emulated SIM cards, Wi-Fi, Portuguese (Portugal) translation, .sin and .ftf files importer, camera improvements, 3D UI and device skins
 - @felipevidal640-hue - Microphone support
