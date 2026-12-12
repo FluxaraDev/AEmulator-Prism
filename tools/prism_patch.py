@@ -328,3 +328,17 @@ if run64_path.is_file():
     }""")
         run64_path.write_text(t)
         print("prism patch part 10 (setrlimit EPERM fake) applied")
+
+# ---- part 11: never let vsync turn off. Meta SF disables vsync (en=2) after bootanim
+# (display treated as disconnected/doze in CAC logic), then never presents again:
+# 6 presentDisplay total, black screen despite full boot (build 12). Keep the
+# software vsync thread running so SF keeps invalidating/presenting.
+hwc_path = pathlib.Path("native/hwcomposer/hwcomposer.c")
+if hwc_path.is_file():
+    t = hwc_path.read_text()
+    if "prism-vsync-always" not in t:
+        old = "    pthread_mutex_lock(&g_lock); g_vsync_on = (e == HWC2_VSYNC_ENABLE); pthread_mutex_unlock(&g_lock);"
+        assert t.count(old) == 1, "vsync anchor"
+        t = t.replace(old, "    pthread_mutex_lock(&g_lock); g_vsync_on = 1; pthread_mutex_unlock(&g_lock); /* prism-vsync-always */")
+        hwc_path.write_text(t)
+        print("prism patch part 11 (vsync always on) applied")
