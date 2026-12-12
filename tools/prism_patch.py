@@ -169,3 +169,47 @@ if "implicit null check: deliver untouched" not in s:
     s = s.replace(old, new)
     p.write_text(s)
     print("prism patch part 6 (silent null-check delivery) applied")
+
+# --- part 7: TreeFixer.kt VINTF composer fragment conflict ---
+tf_path = pathlib.Path("app/src/main/java/app/aemu/core/TreeFixer.kt")
+if tf_path.is_file():
+    t = tf_path.read_text()
+    if "prismFixVintf" not in t:
+        old = "        installRadioHal()\n    }"
+        assert t.count(old) == 1, "fixup tail anchor"
+        t = t.replace(old, "        installRadioHal()\n        prismFixVintf()\n    }")
+        fn = '''
+    // PRISM FIX (2026-12-12): hollywood's vendor.qti.hardware.display.composer fragment declares
+    // android.hardware.graphics.composer@2.3, conflicting with the device manifest's @2.1.
+    // hwservicemanager then fails to load the device manifest at all ("Cannot add manifest
+    // fragment ... has a conflict"), every getTransport misses, SurfaceFlinger aborts with
+    // "failed to get hwcomposer service" and system_server hangs in LightsService.
+    // Park fragments that redeclare android.hardware.graphics.composer; manifest.xml keeps @2.1.
+    private fun prismFixVintf() {
+        if (img.api < 29 || !kernel.treble) return
+        for (dir in listOf("vendor/etc/vintf/manifest", "system/vendor/etc/vintf/manifest")) {
+            val d = File(root, dir)
+            d.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".xml") }.forEach { f ->
+                runCatching {
+                    val text = f.readText()
+                    val declaresComposer = manifestHalBlock.findAll(text).any { b ->
+                        manifestHalName.find(b.value)?.groupValues?.get(1) == "android.hardware.graphics.composer"
+                    }
+                    if (declaresComposer) {
+                        val parked = File(root, "system/.aemu-parked/" + (dir + "/" + f.name).replace('/', '#'))
+                        parked.parentFile?.mkdirs()
+                        if (!parked.isFile) f.copyTo(parked)
+                        f.delete()
+                        log("vintf: parked conflicting composer fragment ${f.name} (Prism)")
+                    }
+                }.onFailure { log("vintf: composer fragment check failed for ${f.name}: ${it.message}") }
+            }
+        }
+    }
+
+'''
+        anchor = "    private val RADIO_HAL_ASSET"
+        assert t.count(anchor) == 1, "radio asset anchor"
+        t = t.replace(anchor, fn + anchor)
+        tf_path.write_text(t)
+        print("prism patch part 7 (VINTF composer fragment) applied")
