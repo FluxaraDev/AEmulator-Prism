@@ -79,3 +79,41 @@ if "PRISM FIX" not in s:
     print("prism patch part 2 (BSS fix) applied")
 
 p.write_text(s)
+
+if "zoneinfo_open" not in s:
+    fn = r'''
+// PRISM FIX (2026-12-12): /proc/zoneinfo fake. Guest /proc opens pass through to the host,
+// where modern Android denies app-domain zoneinfo reads; system_server then dies in
+// ActivityManagerService construction ("SysMemInfo read failed" from getZoneWatermarks).
+static long zoneinfo_open(void) {
+    static char out[1024];
+    u64 ram = 2097152;   // kB, default 2 GiB
+    if (g_rootlen <= 400) {
+        char p[512], d[24];
+        memcpy(p, g_root, g_rootlen); memcpy(p + g_rootlen, "/dev/.aemu-ram", 15);
+        long fd = S4(NR_openat, AT_FDCWD, p, 02000000, 0);
+        if (fd >= 0) { long n = S3(NR_read, fd, d, sizeof d - 1); S1(NR_close, fd); if (n > 0) { d[n] = 0; u64 r = atou(d); if (r) ram = r; } }
+    }
+    u64 pages = ram / 4, mn = pages / 256 + 16, lo = mn * 5 / 4, hi = mn * 3 / 2, o = 0;
+    char nb[24]; char *t; const char *a;
+    a = "Node 0, zone   Normal\n  pages free     "; memcpy(out + o, a, slen(a)); o += slen(a);
+    t = utoa(pages / 2, nb + sizeof nb); memcpy(out + o, t, slen(t)); o += slen(t);
+    a = "\n        min      "; memcpy(out + o, a, slen(a)); o += slen(a);
+    t = utoa(mn, nb + sizeof nb); memcpy(out + o, t, slen(t)); o += slen(t);
+    a = "\n        low      "; memcpy(out + o, a, slen(a)); o += slen(a);
+    t = utoa(lo, nb + sizeof nb); memcpy(out + o, t, slen(t)); o += slen(t);
+    a = "\n        high     "; memcpy(out + o, a, slen(a)); o += slen(a);
+    t = utoa(hi, nb + sizeof nb); memcpy(out + o, t, slen(t)); o += slen(t);
+    a = "\n  protection: (0, 0, 0)\n"; memcpy(out + o, a, slen(a)); o += slen(a);
+    return fake_memfile("aemu-zoneinfo", out, o);
+}
+
+'''
+    anchor = 'static long meminfo_open(void) {'
+    assert s.count(anchor) == 1, "meminfo_open anchor"
+    s = s.replace(anchor, fn + anchor)
+    old = '            if (seq(P(1), "/proc/meminfo")) { long r = meminfo_open(); if (r >= 0) return r; }'
+    assert s.count(old) == 1, "meminfo intercept anchor"
+    s = s.replace(old, old + '\n            if (seq(P(1), "/proc/zoneinfo")) { long r = zoneinfo_open(); if (r >= 0) return r; }   // PRISM FIX')
+    p.write_text(s)
+    print("prism patch part 3 (zoneinfo) applied")
