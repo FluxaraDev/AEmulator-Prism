@@ -227,3 +227,5 @@ if tf_path.is_file():
         t = t.replace(anchor, fn + anchor)
         tf_path.write_text(t)
         print("prism patch part 7 (VINTF composer fragment) applied")
+
+# retrigger CI (2026-12-12: two runs raced, prism8 asset clobbered prism9)
