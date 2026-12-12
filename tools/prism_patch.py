@@ -303,3 +303,28 @@ if gradle_path.is_file():
     if t2 != t:
         gradle_path.write_text(t2)
         print("prism patch part 9 (version suffix -prism10) applied")
+
+# ---- part 10: setrlimit/prlimit64 fake-success on EPERM. Zygote specialize sets
+# RLIMIT_RTPRIO (14) to {49,49} for some apps (PermissionController, vralertservice);
+# unprivileged host process gets EPERM, zygote JNI FatalError kills the app, and
+# PermissionController never answering grantOrUpgradeDefaultRuntimePermissions
+# fatals system_server (build 11). Same pattern as sched_setscheduler above.
+run64_path = pathlib.Path("native/guest64/29/run64.c")
+if run64_path.is_file():
+    t = run64_path.read_text()
+    if "prism-setrlimit" not in t:
+        anchor = "119 /* sched_setscheduler */,"
+        assert t.count(anchor) == 1, "trapped anchor"
+        t = t.replace(anchor, anchor + " 164 /* setrlimit */, 261 /* prlimit64 */, // prism-setrlimit")
+        anchor2 = """    case 119: {                                 // sched_setscheduler: a real-time class needs CAP_SYS_NICE; bionic of 10
+        long r = S3(nr, a[0], a[1], a[2]);      // fails pthread_create on a refusal (the timer threads of the Bluetooth
+        return r == -1 /*EPERM*/ ? 0 : r;       // stack), so the thread stays in its class and the call reads as done
+    }"""
+        assert t.count(anchor2) == 1, "sched handler anchor"
+        t = t.replace(anchor2, anchor2 + """
+    case 164: case 261: {                       // setrlimit/prlimit64: raising RLIMIT_RTPRIO/NICE needs privilege the
+        long r = S4(nr, a[0], a[1], a[2], a[3]); // host app lacks; zygote FatalErrors on refusal (PermissionController)
+        return r == -1 /*EPERM*/ ? 0 : r;
+    }""")
+        run64_path.write_text(t)
+        print("prism patch part 10 (setrlimit EPERM fake) applied")
