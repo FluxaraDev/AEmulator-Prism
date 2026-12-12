@@ -151,3 +151,5 @@ if "sig == 11 && (u64)gh" not in s:
     s = s.replace(old, "        if (sig == 11 && (u64)gh > 1) { gh(sig, info, uc); if (g_is32) *(u64 *)((char *)uc + 40) &= ~SYSBIT; return; }")
     p.write_text(s)
     print("prism patch part 5 (SIGABRT exits) applied")
+
+# retrigger CI (2026-12-12: build 6 push produced no visible run)
