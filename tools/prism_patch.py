@@ -117,3 +117,28 @@ static long zoneinfo_open(void) {
     s = s.replace(old, old + '\n            if (seq(P(1), "/proc/zoneinfo")) { long r = zoneinfo_open(); if (r >= 0) return r; }   // PRISM FIX')
     p.write_text(s)
     print("prism patch part 3 (zoneinfo) applied")
+
+if "g_crash_noexit" not in s:
+    old = "static void fatal_relay(int sig, void *info, void *uc);"
+    assert s.count(old) == 1, "fatal_relay decl anchor"
+    s = s.replace(old, "static int g_crash_noexit;   // PRISM FIX: report without exiting (ART implicit null checks)\nstatic int g_crash_reports;\n" + old)
+    old = "    S1(NR_exit_group, 128 + sig);"
+    assert s.count(old) == 1, "on_crash exit anchor"
+    s = s.replace(old, "    if (!g_crash_noexit) S1(NR_exit_group, 128 + sig);")
+    old = """    if (g_crash) {
+        on_crash(sig, info, uc);
+        return;
+    }"""
+    assert s.count(old) == 1, "fatal_relay g_crash anchor"
+    new = """    if (g_crash) {
+        // PRISM FIX (2026-12-12): report, but still deliver to the guest's own handler.
+        // ART relies on SIGSEGV for implicit null checks; swallowing it kills system_server.
+        void (*gh)(int, void *, void *) = g_fatal[sig & 31];
+        if (g_crash_reports < 50) { g_crash_reports++; g_crash_noexit = 1; on_crash(sig, info, uc); g_crash_noexit = 0; }
+        if ((u64)gh > 1) { gh(sig, info, uc); if (g_is32) *(u64 *)((char *)uc + 40) &= ~SYSBIT; return; }
+        S1(NR_exit_group, 128 + sig);
+        return;
+    }"""
+    s = s.replace(old, new)
+    p.write_text(s)
+    print("prism patch part 4 (ART null-check delivery) applied")
