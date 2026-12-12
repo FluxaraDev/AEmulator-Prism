@@ -153,3 +153,19 @@ if "sig == 11 && (u64)gh" not in s:
     print("prism patch part 5 (SIGABRT exits) applied")
 
 # retrigger CI (2026-12-12: build 6 push produced no visible run)
+
+if "implicit null check: deliver untouched" not in s:
+    old = """        void (*gh)(int, void *, void *) = g_fatal[sig & 31];
+        if (g_crash_reports < 50)"""
+    assert s.count(old) == 1, "gh anchor"
+    new = """        void (*gh)(int, void *, void *) = g_fatal[sig & 31];
+        // PRISM FIX (2026-12-12): implicit null check: deliver untouched, no report first.
+        // Reporting in signal context (maps walk, file I/O) breaks ART's conversion to NPE:
+        // system_server died signal 11 on the batterystats worker null deref in build 6.
+        if (sig == 11 && (u64)gh > 1 && *(u64 *)((char *)info + 16) < 4096) {
+            gh(sig, info, uc); if (g_is32) *(u64 *)((char *)uc + 40) &= ~SYSBIT; return;
+        }
+        if (g_crash_reports < 50)"""
+    s = s.replace(old, new)
+    p.write_text(s)
+    print("prism patch part 6 (silent null-check delivery) applied")
