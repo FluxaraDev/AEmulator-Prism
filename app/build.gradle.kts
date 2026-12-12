@@ -79,7 +79,7 @@ android {
         }
         debug {
             applicationIdSuffix = ".prism" // Prism diagnostic: install side-by-side, keep the stock app + its images
-            versionNameSuffix = "-prism2"
+            versionNameSuffix = "-prism3"
             // тот же ключ, что у релиза: отладочная сборка ставится поверх без потери образов
             if (canSign) signingConfig = signingConfigs.getByName("release")
         }
@@ -155,7 +155,27 @@ val prismNative29 = tasks.register<Exec>("prismNative29") {
     commandLine("sh", "native/guest64/build.sh", "29")
 }
 
-tasks.named("preBuild") { dependsOn(copyLegalNotices, prismNative29) }
+// PRISM: stable debug signing key across CI runs, so each build installs over the last
+// (fresh runner debug keys made build 2 refuse to upgrade build 1, wiping imported images).
+val prismKeystore = tasks.register("prismKeystore") {
+    val b64 = rootProject.layout.projectDirectory.file("tools/prism-debug.keystore.b64").asFile
+    val out = rootProject.layout.projectDirectory.file("tools/prism-debug.keystore").asFile
+    inputs.file(b64)
+    outputs.file(out)
+    doLast {
+        out.writeBytes(java.util.Base64.getMimeDecoder().decode(b64.readText()))
+    }
+}
+android.signingConfigs.getByName("debug") {
+    storeFile = rootProject.layout.projectDirectory.file("tools/prism-debug.keystore").asFile
+    storePassword = "android"
+    keyAlias = "androiddebugkey"
+    keyPassword = "android"
+}
+
+tasks.matching { it.name.startsWith("validateSigning") }.configureEach { dependsOn(prismKeystore) }
+
+tasks.named("preBuild") { dependsOn(copyLegalNotices, prismNative29, prismKeystore) }
 
 tasks.register<Copy>("copyReleaseApks") {
     dependsOn("assembleRelease")
