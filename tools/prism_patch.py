@@ -12,6 +12,7 @@
 # page (reservation is PROT_NONE, anon mmap starts at UP(fe)), so memset(fe, ...) faulted
 # inside the runner before any guest code ran. mprotect the BSS range first.
 import pathlib
+import re
 
 p = pathlib.Path("native/guest64/29/run64.c")
 s = p.read_text()
@@ -229,3 +230,76 @@ if tf_path.is_file():
         print("prism patch part 7 (VINTF composer fragment) applied")
 
 # retrigger CI (2026-12-12: two runs raced, prism8 asset clobbered prism9)
+
+# ---- part 8: virtual display in hwcomposer (Meta SurfaceFlinger allocates one at init
+# and asserts when getMaxVirtualDisplayCount()==0: "allocateVirtualDisplay: No remaining
+# virtual displays" -> Assertion failed: !displayId.has_value(), build 9 logcat).
+# Minimal: one virtual display, id 1, sharing the physical display's code paths.
+hwc_path = pathlib.Path("native/hwcomposer/hwcomposer.c")
+if hwc_path.is_file():
+    t = hwc_path.read_text()
+    if "prism-virtual-display" not in t:
+        reps = [
+            ("#define CHK_DISPLAY(d) do { if ((d) != 0) return HWC2_ERROR_BAD_DISPLAY; } while (0)",
+             "#define CHK_DISPLAY(d) do { if ((d) != 0 && (d) != 1) return HWC2_ERROR_BAD_DISPLAY; } while (0) /* prism-virtual-display */"),
+            ("""static int32_t h_createVirtualDisplay(hwc2_device_t *dev, uint32_t w, uint32_t h, int32_t *f, hwc2_display_t *o) {
+    (void)dev; (void)w; (void)h; (void)f; (void)o; return HWC2_ERROR_UNSUPPORTED;
+}""",
+             """static int32_t h_createVirtualDisplay(hwc2_device_t *dev, uint32_t w, uint32_t h, int32_t *f, hwc2_display_t *o) {
+    (void)dev; (void)w; (void)h;
+    if (f) *f = HAL_PIXEL_FORMAT_RGBA_8888;
+    if (o) *o = 1;
+    return HWC2_ERROR_NONE;
+}"""),
+            ("""static int32_t h_destroyVirtualDisplay(hwc2_device_t *dev, hwc2_display_t d) {
+    (void)dev; (void)d; return HWC2_ERROR_BAD_DISPLAY;
+}""",
+             """static int32_t h_destroyVirtualDisplay(hwc2_device_t *dev, hwc2_display_t d) {
+    (void)dev; return d == 1 ? HWC2_ERROR_NONE : HWC2_ERROR_BAD_DISPLAY;
+}"""),
+            ("static uint32_t h_getMaxVirtualDisplayCount(hwc2_device_t *dev) { (void)dev; return 0; }",
+             "static uint32_t h_getMaxVirtualDisplayCount(hwc2_device_t *dev) { (void)dev; return 1; }"),
+            ("if (t) *t = HWC2_DISPLAY_TYPE_PHYSICAL;",
+             "if (t) *t = d == 1 ? HWC2_DISPLAY_TYPE_VIRTUAL : HWC2_DISPLAY_TYPE_PHYSICAL;"),
+            ("(void)dev; (void)b; (void)f; return d == 0 ? HWC2_ERROR_UNSUPPORTED : HWC2_ERROR_BAD_DISPLAY;",
+             "(void)dev; (void)b; (void)f; return d == 1 ? HWC2_ERROR_NONE : (d == 0 ? HWC2_ERROR_UNSUPPORTED : HWC2_ERROR_BAD_DISPLAY);"),
+        ]
+        for old, new in reps:
+            assert t.count(old) == 1, f"hwcomposer anchor missing: {old[:60]}"
+            t = t.replace(old, new)
+        hwc_path.write_text(t)
+        print("prism patch part 8 (hwcomposer virtual display) applied")
+
+# ---- part 8b: rebuild hwcomposer.default.so for n64-29 in build.sh (prebuilt asset
+# otherwise ships unchanged). Stub libhardware.so for the hw_get_module import.
+buildsh_path = pathlib.Path("native/guest64/build.sh")
+if buildsh_path.is_file():
+    t = buildsh_path.read_text()
+    if "prism-hwcomposer" not in t:
+        t += '''
+# prism-hwcomposer: rebuild hwcomposer.default.so (virtual-display patch) into the n64-29 assets
+if [ "$TAG" = "29" ]; then
+  STUB=$(mktemp -d)
+  echo 'void hw_get_module(void) {}' > "$STUB/hw.c"
+  "$BIN/clang" --target=aarch64-linux-android29 -fPIC -shared -nostdlib -Wl,-soname,libhardware.so -o "$STUB/libhardware.so" "$STUB/hw.c" || exit 1
+  "$BIN/clang" --target=aarch64-linux-android29 -O2 -fPIC -shared -fvisibility=hidden -fno-stack-protector \\
+    -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -I../../x86_64/inc \\
+    -Wl,--build-id=none -Wl,-z,norelro -Wl,-soname,hwcomposer.default.so \\
+    -o "../../../app/src/main/assets/engines/n64-29/vendor#lib64#hw#hwcomposer.default.so" \\
+    ../../hwcomposer/hwcomposer.c -L"$STUB" -lhardware -llog || exit 1
+  "$BIN/llvm-strip" "../../../app/src/main/assets/engines/n64-29/vendor#lib64#hw#hwcomposer.default.so" 2>/dev/null || true
+  rm -rf "$STUB"
+fi
+'''
+        buildsh_path.write_text(t)
+        print("prism patch part 8b (build.sh hwcomposer) applied")
+
+# ---- part 9: version suffix (single-commit builds: two commits race two CI runs
+# publishing to the same release tag, earlier run can clobber the newer asset)
+gradle_path = pathlib.Path("app/build.gradle.kts")
+if gradle_path.is_file():
+    t = gradle_path.read_text()
+    t2 = re.sub(r'versionNameSuffix = "-prism\d+"', 'versionNameSuffix = "-prism10"', t)
+    if t2 != t:
+        gradle_path.write_text(t2)
+        print("prism patch part 9 (version suffix -prism10) applied")
