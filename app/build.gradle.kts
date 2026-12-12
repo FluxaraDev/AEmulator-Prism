@@ -79,7 +79,7 @@ android {
         }
         debug {
             applicationIdSuffix = ".prism" // Prism diagnostic: install side-by-side, keep the stock app + its images
-            versionNameSuffix = "-prism10"
+            versionNameSuffix = "-prism11"
             // тот же ключ, что у релиза: отладочная сборка ставится поверх без потери образов
             if (canSign) signingConfig = signingConfigs.getByName("release")
         }
@@ -166,3 +166,6 @@ tasks.register<Copy>("copyReleaseApks") {
     }
     into(rootProject.layout.projectDirectory.dir("release-apks/$v"))
 }
+
+// Prism: packEngines must pack AFTER prismNative29 rebuilds hwcomposer/run64 into engineSrc
+tasks.named("packEngines") { mustRunAfter(prismNative29) }
