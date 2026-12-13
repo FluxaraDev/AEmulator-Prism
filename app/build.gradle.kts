@@ -79,7 +79,7 @@ android {
         }
         debug {
             applicationIdSuffix = ".prism" // Prism diagnostic: install side-by-side, keep the stock app + its images
-            versionNameSuffix = "-prism13"
+            versionNameSuffix = "-prism14"
             // тот же ключ, что у релиза: отладочная сборка ставится поверх без потери образов
             if (canSign) signingConfig = signingConfigs.getByName("release")
         }

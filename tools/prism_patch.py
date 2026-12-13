@@ -342,3 +342,39 @@ if hwc_path.is_file():
         t = t.replace(old, "    pthread_mutex_lock(&g_lock); g_vsync_on = 1; pthread_mutex_unlock(&g_lock); /* prism-vsync-always */")
         hwc_path.write_text(t)
         print("prism patch part 11 (vsync always on) applied")
+
+# ---- part 12: plant OOBE-complete settings every boot (Sans's adb set, 2026-12-13).
+# Guest has no Meta account; sign-in spam spins until OOM. TreeFixer edits the
+# settings XMLs under data/system/users/0/ before boot.
+tf_path = pathlib.Path("app/src/main/java/app/aemu/core/TreeFixer.kt")
+if tf_path.is_file():
+    t = tf_path.read_text()
+    if "prismFixSettings" not in t:
+        old = "        prismFixVintf()\n    }"
+        assert t.count(old) == 1, "settings call anchor"
+        t = t.replace(old, "        prismFixVintf()\n        prismFixSettings()\n    }")
+        fn = '''
+    private fun prismFixSettings() {
+        val wants = listOf(
+            "settings_global.xml" to listOf("device_provisioned" to "1", "setup_wizard_has_run" to "1"),
+            "settings_secure.xml" to listOf("user_setup_complete" to "1", "has_wizard_completed" to "1")
+        )
+        for ((file, kv) in wants) {
+            val f = File(root, "data/system/users/0/" + file)
+            if (!f.isFile) { log("prism settings: no " + file + " yet"); continue }
+            var x = f.readText()
+            for ((k, v) in kv) {
+                val re = Regex("(<setting[^>]*name=\\"" + k + "\\"[^>]*value=\\")[^\\"]*(\\")")
+                x = if (re.containsMatchIn(x)) re.replace(x, "$1" + v + "$2")
+                    else x.replace("</settings>", "    <setting id=\\"9" + k.hashCode().mod(89999) + "\\" name=\\"" + k + "\\" value=\\"" + v + "\\" package=\\"android\\" defaultValue=\\"" + v + "\\" defaultSysSet=\\"true\\" />\\n</settings>")
+            }
+            f.writeText(x)
+            log("prism settings planted in " + file)
+        }
+    }
+'''
+        idx = t.rfind("\n}")
+        assert idx > 0, "class end anchor"
+        t = t[:idx] + fn + t[idx:]
+        tf_path.write_text(t)
+        print("prism patch part 12 (OOBE settings) applied")
