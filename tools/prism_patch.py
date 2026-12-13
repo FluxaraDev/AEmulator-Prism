@@ -445,9 +445,9 @@ if tf_path.is_file():
 tf_path = pathlib.Path("app/src/main/java/app/aemu/core/TreeFixer.kt")
 if tf_path.is_file():
     t = tf_path.read_text()
-    if "prism-crash-dialog-all" not in t:
+    if "show_first_crash_dialog" not in t.split("prismFixSettings")[-1]:
         t = t.replace('"user_setup_complete" to "1", "has_wizard_completed" to "1")',
-                      '"user_setup_complete" to "1", "has_wizard_completed" to "1", "show_first_crash_dialog" to "0") // prism-crash-dialog-all')
+                      '"user_setup_complete" to "1", "has_wizard_completed" to "1", "show_first_crash_dialog" to "0")')
         t = t.replace('"settings_system.xml" to listOf("setup_wizard_has_run" to "1")',
                       '"settings_system.xml" to listOf("setup_wizard_has_run" to "1", "show_first_crash_dialog" to "0")')
         tf_path.write_text(t)
