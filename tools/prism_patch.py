@@ -526,3 +526,79 @@ if mf_path.is_file():
         mf_path.write_text(t)
         print("prism patch part 17c (manifest VR) applied")
 # retrigger build 18
+
+# ---- part 18: VrLoadingActivity becomes the stereoscopic VM activity itself.
+# Split-screen two-eye GLSurfaceView loading scene (same surface guest eye
+# buffers will feed); manifest gains headtracking + supportedDevices.
+vr_act = pathlib.Path("app/src/main/java/app/aemu/ui/VrLoadingActivity.kt")
+vr_act.write_text('''package app.aemu.ui
+
+import android.app.Activity
+import android.opengl.GLES20
+import android.opengl.GLSurfaceView
+import android.os.Bundle
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
+import kotlin.math.cos
+import kotlin.math.sin
+
+// Prism stereoscopic VM activity: loading scene now, guest eye buffers next.
+// Two eye viewports on one panel, matching hollywood's render model.
+class VrLoadingActivity : Activity(), GLSurfaceView.Renderer {
+    private var startMs = 0L
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        startMs = System.currentTimeMillis()
+        val view = GLSurfaceView(this)
+        view.setEGLContextClientVersion(2)
+        view.setRenderer(this)
+        setContentView(view)
+    }
+    override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        GLES20.glClearColor(0f, 0f, 0f, 1f)
+    }
+    override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {}
+    override fun onDrawFrame(gl: GL10?) {
+        val t = (System.currentTimeMillis() - startMs) / 1000f
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+        val w = 0; val h = 0
+        // scissor two eyes; draw a rotating dot ring in each via clear color pulse
+        val pulse = 0.5f + 0.5f * sin(t * 3f)
+        GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
+        val size = IntArray(4)
+        GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, size, 0)
+        val vw = size[2]; val vh = size[3]
+        for (eye in 0..1) {
+            GLES20.glScissor(eye * vw / 2, 0, vw / 2, vh)
+            GLES20.glClearColor(0.05f, 0f, 0.12f * pulse, 1f)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+            val cx = eye * vw / 2 + vw / 4
+            val cy = vh / 2
+            val r = vh / 8
+            for (i in 0 until 12) {
+                val a = t * 2f + i * 0.5236f
+                val x = cx + (cos(a) * r).toInt()
+                val y = cy + (sin(a) * r).toInt()
+                GLES20.glScissor(x - 12, y - 12, 24, 24)
+                GLES20.glClearColor(0.66f, 0f, 0.97f, 1f)
+                GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+            }
+        }
+        GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+    }
+}
+''')
+print("prism patch part 18a (stereo VM activity) applied")
+mf_path = pathlib.Path("app/src/main/AndroidManifest.xml")
+if mf_path.is_file():
+    t = mf_path.read_text()
+    if "vr.headtracking" not in t:
+        anchor = '            android:name=".ui.VrLoadingActivity"'
+        assert t.count(anchor) == 1, "vr manifest anchor"
+        t = t.replace(anchor, anchor + '\n            android:screenOrientation="landscape"')
+        t = t.replace("</application>",
+            '        <meta-data android:name="com.oculus.supportedDevices" android:value="quest|quest2|quest3|quest3s|questpro" />\n'
+            '        <uses-feature android:name="android.hardware.vr.headtracking" android:required="false" android:version="1" />\n'
+            '    </application>')
+        mf_path.write_text(t)
+        print("prism patch part 18b (manifest vr meta) applied")
