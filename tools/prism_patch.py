@@ -405,3 +405,16 @@ if gv_path.is_file():
         t = t.replace(old, old + "\n        overrides[\"debug.meta.headsetOverride\"] = \"1\" // prism-hmd-worn\n        overrides[\"persist.meta.headsetOverride\"] = \"1\"\n        overrides[\"debug.oculus.headsetOverride\"] = \"1\"")
         gv_path.write_text(t)
         print("prism patch part 14 (hmd worn props) applied")
+
+# ---- part 15: force debug.aemu.gl=2 (compositor on SwiftShader, fb0 copy visible).
+# Build 15: fb0 has non-black pixels but host screen black - host waits for direct
+# OP_PRESENT frames in mode 3, which carry black host buffers.
+gv_path = pathlib.Path("app/src/main/java/app/aemu/core/GuestVm.kt")
+if gv_path.is_file():
+    t = gv_path.read_text()
+    if "prism-gl2" not in t:
+        old = "            overrides[\"ro.opengles.version\"]"
+        assert t.count(old) == 1, "gl2 anchor"
+        t = t.replace(old, "            overrides[\"debug.aemu.gl\"] = \"2\" // prism-gl2\n" + old)
+        gv_path.write_text(t)
+        print("prism patch part 15 (gl mode 2) applied")
