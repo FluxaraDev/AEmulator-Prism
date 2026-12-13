@@ -440,3 +440,88 @@ if tf_path.is_file():
         t = t.replace(old, '"setup_wizard_has_run" to "1", "show_first_crash_dialog" to "0"),')
         tf_path.write_text(t)
         print("prism patch part 16b (no crash dialog) applied")
+
+# ---- part 17: VrLoadingActivity + crash-dialog settings everywhere.
+tf_path = pathlib.Path("app/src/main/java/app/aemu/core/TreeFixer.kt")
+if tf_path.is_file():
+    t = tf_path.read_text()
+    if "prism-crash-dialog-all" not in t:
+        t = t.replace('"user_setup_complete" to "1", "has_wizard_completed" to "1")',
+                      '"user_setup_complete" to "1", "has_wizard_completed" to "1", "show_first_crash_dialog" to "0") // prism-crash-dialog-all')
+        t = t.replace('"settings_system.xml" to listOf("setup_wizard_has_run" to "1")',
+                      '"settings_system.xml" to listOf("setup_wizard_has_run" to "1", "show_first_crash_dialog" to "0")')
+        tf_path.write_text(t)
+        print("prism patch part 17a (crash dialog all) applied")
+vr_act = pathlib.Path("app/src/main/java/app/aemu/ui/VrLoadingActivity.kt")
+if not vr_act.is_file():
+    vr_act.write_text('''package app.aemu.ui
+
+import android.app.Activity
+import android.graphics.Color
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+
+// Prism VR bridge scaffold (2026-12-13): immersive entry point on Quest.
+// Loading circle + booting seconds; guest eye buffers land here next.
+class VrLoadingActivity : Activity() {
+    private var seconds = 0
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var label: TextView
+    private val tick = object : Runnable {
+        override fun run() {
+            seconds++
+            label.text = "Prism — booting hollywood v49\\n" + seconds + " s"
+            handler.postDelayed(this, 1000)
+        }
+    }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.BLACK)
+        }
+        root.addView(ProgressBar(this))
+        label = TextView(this).apply {
+            text = "Prism — booting hollywood v49\\n0 s"
+            setTextColor(Color.WHITE)
+            textSize = 24f
+            gravity = Gravity.CENTER
+        }
+        root.addView(label)
+        setContentView(root)
+        handler.postDelayed(tick, 1000)
+    }
+    override fun onDestroy() {
+        handler.removeCallbacks(tick)
+        super.onDestroy()
+    }
+}
+''')
+    print("prism patch part 17b (VrLoadingActivity) applied")
+mf_path = pathlib.Path("app/src/main/AndroidManifest.xml")
+if mf_path.is_file():
+    t = mf_path.read_text()
+    if "VrLoadingActivity" not in t:
+        anchor = '        <activity\n            android:name=".ui.AppSettingsActivity"'
+        assert t.count(anchor) == 1, "manifest anchor"
+        entry = '''        <activity
+            android:name=".ui.VrLoadingActivity"
+            android:exported="true"
+            android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="com.oculus.intent.category.VR" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+'''
+        t = t.replace(anchor, entry + anchor)
+        mf_path.write_text(t)
+        print("prism patch part 17c (manifest VR) applied")
