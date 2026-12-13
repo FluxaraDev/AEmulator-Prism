@@ -357,7 +357,11 @@ if tf_path.is_file():
     private fun prismFixSettings() {
         val wants = listOf(
             "settings_global.xml" to listOf("device_provisioned" to "1", "setup_wizard_has_run" to "1"),
-            "settings_secure.xml" to listOf("user_setup_complete" to "1", "has_wizard_completed" to "1")
+            "settings_secure.xml" to listOf("user_setup_complete" to "1", "has_wizard_completed" to "1"),
+            // SETUP_WIZARD_HAS_RUN is a Settings.System constant in AOSP; the
+            // global copy above is the common adb recipe (GMS may read that
+            // one). Plant both namespaces so neither reader misses it.
+            "settings_system.xml" to listOf("setup_wizard_has_run" to "1")
         )
         for ((file, kv) in wants) {
             val f = File(root, "data/system/users/0/" + file)
@@ -378,3 +382,26 @@ if tf_path.is_file():
         t = t[:idx] + fn + t[idx:]
         tf_path.write_text(t)
         print("prism patch part 12 (OOBE settings) applied")
+
+# ---- part 13: force fb0 copy path (direct GL present shows black: host buffer never
+# written by SwiftShader bootanim; fb0 saw no non-black pixel in 120s, build 14).
+hwc_path = pathlib.Path("native/hwcomposer/hwcomposer.c")
+if hwc_path.is_file():
+    t = hwc_path.read_text()
+    if "prism-fb-copy" not in t:
+        old = "    if (direct_present(h)) { if (g_frames < 3) LOGI(\"direct: frame shown by the host\"); g_frames++; return; }"
+        assert t.count(old) == 1, "direct present anchor"
+        t = t.replace(old, "    /* prism-fb-copy: direct present disabled, always copy guest pixels to fb0 */")
+        hwc_path.write_text(t)
+        print("prism patch part 13 (fb copy) applied")
+
+# ---- part 14: fake HMD worn via headsetOverride props (proximity gate guess).
+gv_path = pathlib.Path("app/src/main/java/app/aemu/core/GuestVm.kt")
+if gv_path.is_file():
+    t = gv_path.read_text()
+    if "prism-hmd-worn" not in t:
+        old = "        overrides[\"ro.aemu.host\"] = \"qemu-user\""
+        assert t.count(old) == 1, "overrides anchor"
+        t = t.replace(old, old + "\n        overrides[\"debug.meta.headsetOverride\"] = \"1\" // prism-hmd-worn\n        overrides[\"persist.meta.headsetOverride\"] = \"1\"\n        overrides[\"debug.oculus.headsetOverride\"] = \"1\"")
+        gv_path.write_text(t)
+        print("prism patch part 14 (hmd worn props) applied")
