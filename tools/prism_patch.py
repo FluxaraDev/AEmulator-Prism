@@ -596,9 +596,9 @@ if mf_path.is_file():
         anchor = '            android:name=".ui.VrLoadingActivity"'
         assert t.count(anchor) == 1, "vr manifest anchor"
         t = t.replace(anchor, anchor + '\n            android:screenOrientation="landscape"')
+        t = t.replace("<application", '    <uses-feature android:name="android.hardware.vr.headtracking" android:required="false" android:version="1" />\n    <application', 1)
         t = t.replace("</application>",
             '        <meta-data android:name="com.oculus.supportedDevices" android:value="quest|quest2|quest3|quest3s|questpro" />\n'
-            '        <uses-feature android:name="android.hardware.vr.headtracking" android:required="false" android:version="1" />\n'
             '    </application>')
         mf_path.write_text(t)
         print("prism patch part 18b (manifest vr meta) applied")
