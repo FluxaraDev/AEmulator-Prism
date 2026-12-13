@@ -418,3 +418,25 @@ if gv_path.is_file():
         t = t.replace(old, "            overrides[\"debug.aemu.gl\"] = \"2\" // prism-gl2\n" + old)
         gv_path.write_text(t)
         print("prism patch part 15 (gl mode 2) applied")
+
+# ---- part 16: OOBE props (vQuestOS OobeSkipper names) + no crash dialog.
+# Build 16 death: app crash -> AppErrorDialog -> VrAlertDialog -> VrBase native
+# init fail -> FATAL in system_server android.ui -> zygote 137 loop.
+gv_path = pathlib.Path("app/src/main/java/app/aemu/core/GuestVm.kt")
+if gv_path.is_file():
+    t = gv_path.read_text()
+    if "prism-oobe-props" not in t:
+        old = "        overrides[\"debug.oculus.headsetOverride\"] = \"1\""
+        assert t.count(old) == 1, "oobe props anchor"
+        t = t.replace(old, old + "\n        overrides[\"persist.oculus.standalone_setup_wizard_complete\"] = \"1\" // prism-oobe-props\n        overrides[\"persist.sys.device_provisioned\"] = \"1\"\n        overrides[\"ro.oculus.device_provisioned\"] = \"1\"\n        overrides[\"persist.oculus.updater_enabled\"] = \"0\"")
+        gv_path.write_text(t)
+        print("prism patch part 16 (oobe props) applied")
+tf_path = pathlib.Path("app/src/main/java/app/aemu/core/TreeFixer.kt")
+if tf_path.is_file():
+    t = tf_path.read_text()
+    if "show_first_crash_dialog" not in t:
+        old = '"setup_wizard_has_run" to "1"),'
+        assert t.count(old) == 1, "crash dialog anchor"
+        t = t.replace(old, '"setup_wizard_has_run" to "1", "show_first_crash_dialog" to "0"),')
+        tf_path.write_text(t)
+        print("prism patch part 16b (no crash dialog) applied")
