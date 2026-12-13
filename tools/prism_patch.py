@@ -525,3 +525,4 @@ if mf_path.is_file():
         t = t.replace(anchor, entry + anchor)
         mf_path.write_text(t)
         print("prism patch part 17c (manifest VR) applied")
+# retrigger build 18
